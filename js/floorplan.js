@@ -4,27 +4,32 @@
 import { money, m2 } from './format.js';
 import { t } from './i18n.js';
 
-const GAP = 0.07; // half the partition-wall thickness between units, in metres
+const GAP = 0.11; // half the spacing between neighbouring units, in metres
+const BAR = GAP + 0.16; // status bar sits just inside the unit, on its door side
 
 function doorLine(u) {
   const garage = u.h >= 4 && 'MNOPQ'.includes(u.row); // roller doors span most of the front
   const inset = garage ? Math.min(0.6, u.w * 0.12) : Math.min(0.3, Math.min(u.w, u.h) * 0.22);
   switch (u.door) {
-    case 'top': return [u.x + inset, u.y + GAP, u.x + u.w - inset, u.y + GAP];
-    case 'bottom': return [u.x + inset, u.y + u.h - GAP, u.x + u.w - inset, u.y + u.h - GAP];
-    case 'left': return [u.x + GAP, u.y + inset, u.x + GAP, u.y + u.h - inset];
-    default: return [u.x + u.w - GAP, u.y + inset, u.x + u.w - GAP, u.y + u.h - inset];
+    case 'top': return [u.x + inset, u.y + BAR, u.x + u.w - inset, u.y + BAR];
+    case 'bottom': return [u.x + inset, u.y + u.h - BAR, u.x + u.w - inset, u.y + u.h - BAR];
+    case 'left': return [u.x + BAR, u.y + inset, u.x + BAR, u.y + u.h - inset];
+    default: return [u.x + u.w - BAR, u.y + inset, u.x + u.w - BAR, u.y + u.h - inset];
   }
 }
 
 function unitMarkup(u) {
-  const fs = Math.max(0.28, Math.min(u.h * 0.34, u.w * 0.42, 1.4));
-  const cx = u.x + u.w / 2, cy = u.y + u.h / 2;
+  const fs = Math.max(0.28, Math.min(u.h * 0.3, u.w * 0.42, 1.4));
+  // keep the labels clear of the status bar: nudge them away from the door side
+  const shift = Math.min(0.22, u.h * 0.08);
+  const cx = u.x + u.w / 2, cy = u.y + u.h / 2 + (u.door === 'bottom' ? -shift : u.door === 'top' ? shift : 0);
   const showSize = u.h >= 2 && u.w >= 1.4;
   const [x1, y1, x2, y2] = doorLine(u);
   const lod = fs < 0.42 ? 'tiny' : fs < 0.75 ? 'small' : '';
   return `<g class="unit ${lod}" data-id="${u.id}">
-    <rect x="${u.x + GAP}" y="${u.y + GAP}" width="${u.w - GAP * 2}" height="${u.h - GAP * 2}" rx="0.08"/>
+    <rect class="ushadow" x="${u.x + GAP}" y="${u.y + GAP + 0.07}" width="${u.w - GAP * 2}" height="${u.h - GAP * 2}" rx="0.14"/>
+    <rect class="ubox" x="${u.x + GAP}" y="${u.y + GAP}" width="${u.w - GAP * 2}" height="${u.h - GAP * 2}" rx="0.14"/>
+    <rect class="ushine" x="${u.x + GAP + 0.06}" y="${u.y + GAP + 0.05}" width="${Math.max(0, u.w - GAP * 2 - 0.12)}" height="0.06" rx="0.03"/>
     <line class="door" x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}"/>
     <text x="${cx}" y="${showSize ? cy - fs * 0.12 : cy + fs * 0.36}" font-size="${fs}" class="uid">${u.id}</text>
     ${showSize ? `<text x="${cx}" y="${cy + fs * 0.98}" font-size="${fs * 0.7}" class="usize">${m2(u.size)}</text>` : ''}
@@ -73,7 +78,9 @@ function planMarkup(plan, units, { interactive }) {
   }).join('');
   return `
     <rect class="floor" x="0.5" y="0.5" width="${W - 1}" height="${H - 1}"/>
-    <defs><pattern id="hatch" width="0.6" height="0.6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="0.6" height="0.6" style="fill:var(--p-corr)"/><rect width="0.12" height="0.6" style="fill:var(--p-part)"/></pattern></defs>
+    <defs><pattern id="hatch" width="0.6" height="0.6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="0.6" height="0.6" style="fill:var(--p-corr)"/><rect width="0.12" height="0.6" style="fill:var(--p-part)"/></pattern>
+      ${['av', 'rs', 'rt'].map((k) => `<linearGradient id="ug-${k}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" style="stop-color:var(--u-${k})"/><stop offset="1" style="stop-color:var(--u-${k}-lo)"/></linearGradient>`).join('')}
+    </defs>
     ${corridors}${rooms}${fillers}
     <g class="blocks">${rowBlocks(units)}</g>
     <g class="units ${interactive ? 'is-live' : ''}">${units.map(unitMarkup).join('')}</g>

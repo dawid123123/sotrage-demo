@@ -28,9 +28,10 @@
   /* floor plan */
   --p-floor: #FFFFFF; --p-corr: #F3F3EF; --p-drive: #EBEBE6; --p-wall: #232323; --p-part: #D6D6D0;
   --p-room: #F7F7F4; --p-room-line: #DADAD4; --p-label: #A3A3A3; --p-dim: #F1F1EE; --p-dim-ink: #CFCFCA;
-  --u-av: #E4F6EC; --u-av-hi: #CBEEDB; --u-av-bar: #1F9D6B;
-  --u-rs: #FFF5D9; --u-rs-hi: #FFEAB0; --u-rs-bar: #D9A21B;
-  --u-rt: #FBEBEA; --u-rt-hi: #F6D6D4; --u-rt-bar: #D2504B;
+  --u-av: #E9F8F0; --u-av-lo: #D6F0E2; --u-av-hi: #C6ECD8; --u-av-bar: #1F9D6B;
+  --u-rs: #FFF8E3; --u-rs-lo: #FDEDC3; --u-rs-hi: #FFE7A8; --u-rs-bar: #D9A21B;
+  --u-rt: #FCEFEE; --u-rt-lo: #F6DFDD; --u-rt-hi: #F3D0CE; --u-rt-bar: #D2504B;
+  --u-shadow: rgba(23,23,23,.10); --u-shine: rgba(255,255,255,.75);
   --iso-floor: #ECECE7; --iso-back: #F7F7F4; --iso-side: #F1F1ED; --iso-edge: #262626; --iso-fig: #9A9A94;
 }
 :root[data-scheme=dark] {
@@ -48,9 +49,10 @@
   --band: linear-gradient(160deg, #13241D, #121614 60%); --hero-glow: rgba(47,166,122,.22);
   --p-floor: #121514; --p-corr: #1A1F1C; --p-drive: #202522; --p-wall: #D9DCD8; --p-part: #2C3330;
   --p-room: #181C1A; --p-room-line: #2E3532; --p-label: #6E7671; --p-dim: #171B19; --p-dim-ink: #3A413D;
-  --u-av: #163627; --u-av-hi: #1F4D38; --u-av-bar: #3DC28F;
-  --u-rs: #352C14; --u-rs-hi: #4A3D1B; --u-rs-bar: #E0B341;
-  --u-rt: #361D1D; --u-rt-hi: #4C2828; --u-rt-bar: #E16B66;
+  --u-av: #1A3D2D; --u-av-lo: #133024; --u-av-hi: #225640; --u-av-bar: #3DC28F;
+  --u-rs: #3B3117; --u-rs-lo: #2D2611; --u-rs-hi: #4E411D; --u-rs-bar: #E0B341;
+  --u-rt: #3C2121; --u-rt-lo: #2E1919; --u-rt-hi: #522B2B; --u-rt-bar: #E16B66;
+  --u-shadow: rgba(0,0,0,.45); --u-shine: rgba(255,255,255,.06);
   --iso-floor: #232825; --iso-back: #1B201E; --iso-side: #1E2321; --iso-edge: #D9DCD8; --iso-fig: #6E7671;
 }
 body { transition: background-color .35s, color .35s; }
@@ -157,7 +159,7 @@ button, input, select { font: inherit; color: inherit; }
 
 /* ---------- floor plan (shared) ---------- */
 .plan { display: block; width: 100%; height: 100%; font-family: inherit; user-select: none; -webkit-user-select: none; text-rendering: geometricPrecision; }
-.plan .floor { fill: var(--p-floor); }
+.plan .floor { fill: var(--p-corr); }
 .plan .outer { fill: none; stroke: var(--p-wall); stroke-width: .38; }
 .plan .corridor { fill: var(--p-corr); }
 .plan .corridor.drive { fill: var(--p-drive); }
@@ -176,33 +178,38 @@ button, input, select { font: inherit; color: inherit; }
 .plan .block { fill: var(--p-part); }
 .plan.preview .clabel, .plan.preview .rlabel, .plan.preview .olabel, .plan.preview .unit text { display: none; }
 
-/* units: soft status tint + a strong status bar on the door side */
-.plan .unit rect { fill: var(--p-dim); stroke: transparent; stroke-width: 0; transition: fill .2s, stroke .2s, stroke-width .2s; }
+/* units: spaced boxes with a soft top-to-bottom shade, a small drop shadow and a status bar on the door side */
+.plan .block { fill: none; }
+.plan .unit rect { transition: fill .2s, stroke .2s, stroke-width .2s, opacity .2s; }
+.plan .unit .ushadow { fill: var(--u-shadow); }
+.plan .unit .ubox { fill: var(--p-dim); stroke: var(--u-shadow); stroke-width: .03; }
+.plan .unit .ushine { fill: var(--u-shine); pointer-events: none; }
 .plan .unit text { text-anchor: middle; pointer-events: none; fill: var(--ink); font-weight: 600; letter-spacing: -.01px; transition: fill .2s, opacity .2s; }
 .plan .unit .usize { font-weight: 450; fill: var(--muted); }
-.plan .unit .door { stroke-width: .24; stroke-linecap: round; transition: stroke .2s; }
-.plan .unit[data-status=available] rect { fill: var(--u-av); }
+.plan .unit .door { stroke-width: .2; stroke-linecap: round; transition: stroke .2s; }
+.plan .unit[data-status=available] .ubox { fill: url(#ug-av); }
 .plan .unit[data-status=available] .door { stroke: var(--u-av-bar); }
-.plan .unit[data-status=reserved] rect { fill: var(--u-rs); }
+.plan .unit[data-status=reserved] .ubox { fill: url(#ug-rs); }
 .plan .unit[data-status=reserved] .door { stroke: var(--u-rs-bar); }
-.plan .unit[data-status=rented] rect { fill: var(--u-rt); }
+.plan .unit[data-status=rented] .ubox { fill: url(#ug-rt); }
 .plan .unit[data-status=rented] .door { stroke: var(--u-rt-bar); }
 .plan .unit[data-status=rented] .uid, .plan .unit[data-status=reserved] .uid { fill: var(--ink2); }
 .plan .unit.dim { pointer-events: none; }
-.plan .unit.dim rect { fill: var(--p-dim); }
+.plan .unit.dim .ubox { fill: var(--p-dim); stroke: transparent; }
+.plan .unit.dim .ushadow, .plan .unit.dim .ushine { opacity: 0; }
 .plan .unit.dim text { fill: var(--p-dim-ink); }
 .plan .unit.dim .door { stroke: var(--p-part); }
 .plan .is-live .unit { cursor: pointer; }
 @media (hover: hover) {
-  .plan .is-live .unit[data-status=available]:hover rect { fill: var(--u-av-hi); }
-  .plan .is-live .unit[data-status=reserved]:hover rect { fill: var(--u-rs-hi); }
-  .plan .is-live .unit[data-status=rented]:hover rect { fill: var(--u-rt-hi); }
+  .plan .is-live .unit[data-status=available]:hover .ubox { fill: var(--u-av-hi); }
+  .plan .is-live .unit[data-status=reserved]:hover .ubox { fill: var(--u-rs-hi); }
+  .plan .is-live .unit[data-status=rented]:hover .ubox { fill: var(--u-rt-hi); }
 }
-.plan .unit.hl[data-status=available] rect { fill: var(--u-av-hi); stroke: var(--u-av-bar); stroke-width: .12; }
-.plan .unit.hl[data-status=reserved] rect { fill: var(--u-rs-hi); stroke: var(--u-rs-bar); stroke-width: .12; }
-.plan .unit.hl[data-status=rented] rect { fill: var(--u-rt-hi); stroke: var(--u-rt-bar); stroke-width: .12; }
-.plan .unit.sel rect { stroke: var(--accent); stroke-width: .26; animation: selIn .5s var(--ease); }
-.plan .unit.sel[data-status=available] rect { fill: var(--u-av-hi); }
+.plan .unit.hl[data-status=available] .ubox { fill: var(--u-av-hi); stroke: var(--u-av-bar); stroke-width: .1; }
+.plan .unit.hl[data-status=reserved] .ubox { fill: var(--u-rs-hi); stroke: var(--u-rs-bar); stroke-width: .1; }
+.plan .unit.hl[data-status=rented] .ubox { fill: var(--u-rt-hi); stroke: var(--u-rt-bar); stroke-width: .1; }
+.plan .unit.sel .ubox { stroke: var(--accent); stroke-width: .22; animation: selIn .5s var(--ease); }
+.plan .unit.sel[data-status=available] .ubox { fill: var(--u-av-hi); }
 @keyframes selIn { from { stroke-width: .8; stroke-opacity: 0; } }
 .plan .cam { transform-origin: 0 0; will-change: transform; }
 .plan.dragging, .plan.dragging .unit { cursor: grabbing; }
