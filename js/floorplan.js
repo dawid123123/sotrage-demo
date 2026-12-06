@@ -18,12 +18,13 @@ function doorLine(u) {
   }
 }
 
-function unitMarkup(u) {
-  const fs = Math.max(0.28, Math.min(u.h * 0.3, u.w * 0.42, 1.4));
+// One label size per plan keeps the typography even; narrow units scale down to fit.
+function unitMarkup(u, base) {
+  const fs = Math.max(0.28, Math.min(base, u.h * 0.3, u.w * 0.36));
   // keep the labels clear of the status bar: nudge them away from the door side
   const shift = Math.min(0.22, u.h * 0.08);
   const cx = u.x + u.w / 2, cy = u.y + u.h / 2 + (u.door === 'bottom' ? -shift : u.door === 'top' ? shift : 0);
-  const showSize = u.h >= 2 && u.w >= 1.4;
+  const showSize = u.h >= fs * 2.8 && u.w >= fs * 2.4;
   const [x1, y1, x2, y2] = doorLine(u);
   const lod = fs < 0.42 ? 'tiny' : fs < 0.75 ? 'small' : '';
   return `<g class="unit ${lod}" data-id="${u.id}">
@@ -66,7 +67,7 @@ function planMarkup(plan, units, { interactive }) {
   const rooms = plan.rooms.map((r) => `
     <rect class="room" x="${r.x}" y="${r.y}" width="${r.w}" height="${r.h}"/>
     ${r.desk ? `<rect class="desk" x="${r.x + r.w / 2 - Math.min(3, r.w / 3)}" y="${r.y + 0.8}" width="${Math.min(6, r.w * 2 / 3)}" height="1" rx="0.25"/>` : ''}
-    <text class="rlabel" x="${r.x + r.w / 2}" y="${r.y + (r.desk ? r.h * 0.72 : r.h / 2 + 0.3)}" font-size="${Math.min(0.82, r.w * 0.09)}">${t(r.key)}</text>`).join('');
+    <text class="rlabel" x="${r.x + r.w / 2}" y="${r.y + (r.desk ? r.h * 0.72 : r.h / 2 + 0.3)}" font-size="${Math.min(0.6, r.w * 0.09)}">${t(r.key)}</text>`).join('');
   const fillers = plan.fillers.map((f) => `<rect class="filler" x="${f.x}" y="${f.y}" width="${f.w}" height="${f.h}"/>`).join('');
   const openings = plan.openings.map((o) => {
     const mid = [(o.x1 + o.x2) / 2, (o.y1 + o.y2) / 2];
@@ -83,7 +84,7 @@ function planMarkup(plan, units, { interactive }) {
     </defs>
     ${corridors}${rooms}${fillers}
     <g class="blocks">${rowBlocks(units)}</g>
-    <g class="units ${interactive ? 'is-live' : ''}">${units.map(unitMarkup).join('')}</g>
+    <g class="units ${interactive ? 'is-live' : ''}">${units.map((u) => unitMarkup(u, plan.font || 0.6)).join('')}</g>
     <rect class="outer" x="0.5" y="0.5" width="${W - 1}" height="${H - 1}"/>
     ${openings}`;
 }

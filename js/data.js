@@ -35,7 +35,7 @@ const SMALL_SHELL = {
 
 export const PLANS = [
   {
-    id: 's1', key: 'plan.tab.s1', sub: 'plan.tab.sub.small', floor: 1, width: 29, height: 23.5,
+    id: 's1', key: 'plan.tab.s1', sub: 'plan.tab.sub.small', floor: 1, font: 0.62, width: 29, height: 23.5,
     rows: [
       { id: 'A', x: 1, y: 1,    depth: 2, door: 'bottom', widths: [6, 6, 6, 6] },
       { id: 'B', x: 1, y: 5.5,  depth: 2, door: 'top',    widths: [1, 1, 5, 5, 6, 6] },
@@ -57,7 +57,7 @@ export const PLANS = [
     openings: [{ x1: 17, y1: 23, x2: 23, y2: 23, key: 'plan.entrance', side: 'bottom' }],
   },
   {
-    id: 's2', key: 'plan.tab.s2', sub: 'plan.tab.sub.small', floor: 2, width: 29, height: 19.5,
+    id: 's2', key: 'plan.tab.s2', sub: 'plan.tab.sub.small', floor: 2, font: 0.55, width: 29, height: 19.5,
     rows: [
       { id: 'F', x: 1, y: 1,    depth: 2, door: 'bottom', widths: r(6, 4) },
       { id: 'G', x: 1, y: 5.5,  depth: 2, door: 'top',    widths: [...r(8, 2.5), 4] },
@@ -78,7 +78,7 @@ export const PLANS = [
     openings: [],
   },
   {
-    id: 'large', key: 'plan.tab.large', sub: 'plan.tab.sub.large', floor: 1, width: 61, height: 54,
+    id: 'large', key: 'plan.tab.large', sub: 'plan.tab.sub.large', floor: 1, font: 1.05, width: 61, height: 54,
     rows: [
       { id: 'M', x: 1, y: 1,  depth: 16, door: 'bottom', widths: [16, 8, 6.25, 4, 4, 3.125, 3.125] },
       { id: 'N', x: 1, y: 23, depth: 8,  door: 'top',    widths: [4, 4, 5, 5, 5, 6.25, 6.25, 8, 12.5] },
