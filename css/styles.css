@@ -33,6 +33,15 @@
   --u-rt: #FCEFEE; --u-rt-lo: #F6DFDD; --u-rt-hi: #F3D0CE; --u-rt-bar: #D2504B;
   --u-shadow: rgba(23,23,23,.10); --u-shine: rgba(255,255,255,.75);
   --iso-floor: #ECECE7; --iso-back: #F7F7F4; --iso-side: #F1F1ED; --iso-edge: #262626; --iso-fig: #9A9A94;
+  /* 3D map faces: roof (t), east side (e), south side (s) */
+  --av-t: #DDF3E7; --av-e: #B7E0CA; --av-s: #9FD3B7;
+  --rs-t: #FFF1CC; --rs-e: #F2DB9C; --rs-s: #E8CB7C;
+  --rt-t: #FAE3E2; --rt-e: #EBC2BF; --rt-s: #E0ACA8;
+  --dim-t: #EFEFEB; --dim-e: #DCDCD6; --dim-s: #D2D2CB;
+  --sel-e: #12553F; --sel-s: #0D4433; --edge: rgba(255,255,255,.6);
+  --p-corr2: #EDEDE8; --slab-e: #D9D9D2; --slab-s: #CBCBC3; --slab-shadow: rgba(23,23,23,.07);
+  --wall-top: #E3E3DD; --wall-bot: #F2F2EE; --wall-cap: #2B2B2B;
+  --room-t: #F8F8F5; --room-e: #DFDFD9; --room-s: #D5D5CE;
 }
 :root[data-scheme=dark] {
   color-scheme: dark;
@@ -54,6 +63,14 @@
   --u-rt: #3C2121; --u-rt-lo: #2E1919; --u-rt-hi: #522B2B; --u-rt-bar: #E16B66;
   --u-shadow: rgba(0,0,0,.45); --u-shine: rgba(255,255,255,.06);
   --iso-floor: #232825; --iso-back: #1B201E; --iso-side: #1E2321; --iso-edge: #D9DCD8; --iso-fig: #6E7671;
+  --av-t: #22513C; --av-e: #18392B; --av-s: #122C21;
+  --rs-t: #54441D; --rs-e: #3B3015; --rs-s: #2E2610;
+  --rt-t: #562C2C; --rt-e: #3D1F1F; --rt-s: #301818;
+  --dim-t: #1E2321; --dim-e: #171B19; --dim-s: #131614;
+  --sel-e: #1E7A58; --sel-s: #17614A; --edge: rgba(255,255,255,.08);
+  --p-corr2: #191D1B; --slab-e: #0B0D0C; --slab-s: #080A09; --slab-shadow: rgba(0,0,0,.35);
+  --wall-top: #2A302D; --wall-bot: #1C201E; --wall-cap: #8A918C;
+  --room-t: #222725; --room-e: #191D1B; --room-s: #151817;
 }
 body { transition: background-color .35s, color .35s; }
 * { box-sizing: border-box; min-width: 0; }
@@ -157,65 +174,56 @@ button, input, select { font: inherit; color: inherit; }
 @media (max-width: 960px) { .foot-in { grid-template-columns: repeat(2, minmax(0, 1fr)); } .foot-brand { grid-column: 1 / -1; } }
 @media (max-width: 480px) { .foot-in { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 32px 20px; } }
 
-/* ---------- floor plan (shared) ---------- */
+/* ---------- 3D floor plan (shared) ---------- */
 .plan { display: block; width: 100%; height: 100%; font-family: inherit; user-select: none; -webkit-user-select: none; text-rendering: geometricPrecision; }
+.plan .slab-shadow { fill: var(--slab-shadow); }
+.plan .slab-e { fill: var(--slab-e); }
+.plan .slab-s { fill: var(--slab-s); }
 .plan .floor { fill: var(--p-corr); }
-.plan .outer { fill: none; stroke: var(--p-wall); stroke-width: .38; }
-.plan .corridor { fill: var(--p-corr); }
-.plan .corridor.drive { fill: var(--p-drive); }
-.plan .corridor.quiet { fill: var(--p-corr); }
-.plan .cline { stroke: var(--p-part); stroke-width: .05; stroke-dasharray: .45 .45; }
-.plan .dline { stroke: var(--p-floor); stroke-width: .16; stroke-dasharray: 1.2 1; }
-.plan .clabel { font-size: .52px; fill: var(--p-label); letter-spacing: .06px; text-anchor: middle; font-weight: 600; text-transform: uppercase; }
-.plan .clabel.end { text-anchor: end; }
+.plan .wall-n { fill: url(#wallg); }
+.plan .wall-w { fill: url(#wallg); opacity: .82; }
+.plan .wall-cap { fill: none; stroke: var(--wall-cap); stroke-width: .12; stroke-linejoin: round; }
+.plan .lip { fill: none; stroke: var(--wall-cap); stroke-width: .1; opacity: .5; }
+.plan .corr { fill: var(--p-corr2); }
+.plan .corr.drive { fill: var(--p-drive); }
+.plan .lane { fill: none; stroke: var(--p-floor); stroke-width: .16; stroke-dasharray: 1.2 1; }
+.plan .clabel { font-size: .5px; fill: var(--p-label); letter-spacing: .06px; text-anchor: end; font-weight: 600; text-transform: uppercase; }
+.plan .clabel.q { font-size: .34px; text-anchor: middle; }
 .plan .filler { fill: url(#hatch); opacity: .7; }
-.plan .room { fill: var(--p-room); stroke: var(--p-room-line); stroke-width: .06; }
-.plan .rlabel { fill: var(--p-label); text-anchor: middle; font-weight: 600; letter-spacing: .02px; }
-.plan .desk { fill: var(--p-room-line); }
-.plan .opening { stroke: var(--p-floor); stroke-width: .6; }
-.plan .olabel { font-size: .6px; fill: var(--ink2); text-anchor: middle; font-weight: 600; }
-.plan .olabel.v { text-anchor: start; }
-.plan .block { fill: var(--p-part); }
+.plan .room .r-t { fill: var(--room-t); } .plan .room .r-e { fill: var(--room-e); } .plan .room .r-s { fill: var(--room-s); }
+.plan .rlabel { fill: var(--p-label); text-anchor: middle; font-weight: 600; }
+.plan .opening { fill: none; stroke: var(--p-corr); stroke-width: .5; }
+.plan .olabel { font-size: .58px; fill: var(--ink2); text-anchor: middle; font-weight: 600; }
 .plan.preview .clabel, .plan.preview .rlabel, .plan.preview .olabel, .plan.preview .unit text { display: none; }
 
-/* units: spaced boxes with a soft top-to-bottom shade, a small drop shadow and a status bar on the door side */
-.plan .block { fill: none; }
-.plan .unit rect { transition: fill .2s, stroke .2s, stroke-width .2s, opacity .2s; }
-.plan .unit .ushadow { fill: var(--u-shadow); }
-.plan .unit .ubox { fill: var(--p-dim); stroke: var(--u-shadow); stroke-width: .03; }
-.plan .unit .ushine { fill: var(--u-shine); pointer-events: none; }
-.plan .unit text { text-anchor: middle; pointer-events: none; fill: var(--ink); font-weight: 600; letter-spacing: -.01px; transition: fill .2s, opacity .2s; }
+/* unit blocks: lit roof, two shaded sides, roller door in the status colour */
+.plan .unit { transition: transform .35s var(--ease), opacity .3s; }
+.plan .unit polygon { transition: fill .2s, stroke .2s; stroke-linejoin: round; }
+.plan .unit .f-t { stroke: var(--edge); stroke-width: .03; }
+.plan .unit text { text-anchor: middle; pointer-events: none; fill: var(--ink); font-weight: 650; letter-spacing: -.01px; transition: opacity .2s, fill .2s; }
 .plan .unit .usize { font-weight: 450; fill: var(--muted); }
-.plan .unit .door { stroke-width: .2; stroke-linecap: round; transition: stroke .2s; }
-.plan .unit[data-status=available] .ubox { fill: url(#ug-av); }
-.plan .unit[data-status=available] .door { stroke: var(--u-av-bar); }
-.plan .unit[data-status=reserved] .ubox { fill: url(#ug-rs); }
-.plan .unit[data-status=reserved] .door { stroke: var(--u-rs-bar); }
-.plan .unit[data-status=rented] .ubox { fill: url(#ug-rt); }
-.plan .unit[data-status=rented] .door { stroke: var(--u-rt-bar); }
+.plan .unit[data-status=available] .f-t { fill: var(--av-t); } .plan .unit[data-status=available] .f-e { fill: var(--av-e); } .plan .unit[data-status=available] .f-s { fill: var(--av-s); } .plan .unit[data-status=available] .door { fill: var(--u-av-bar); }
+.plan .unit[data-status=reserved] .f-t { fill: var(--rs-t); } .plan .unit[data-status=reserved] .f-e { fill: var(--rs-e); } .plan .unit[data-status=reserved] .f-s { fill: var(--rs-s); } .plan .unit[data-status=reserved] .door { fill: var(--u-rs-bar); }
+.plan .unit[data-status=rented] .f-t { fill: var(--rt-t); } .plan .unit[data-status=rented] .f-e { fill: var(--rt-e); } .plan .unit[data-status=rented] .f-s { fill: var(--rt-s); } .plan .unit[data-status=rented] .door { fill: var(--u-rt-bar); }
+.plan .unit .door { opacity: .9; }
 .plan .unit[data-status=rented] .uid, .plan .unit[data-status=reserved] .uid { fill: var(--ink2); }
 .plan .unit.dim { pointer-events: none; }
-.plan .unit.dim .ubox { fill: var(--p-dim); stroke: transparent; }
-.plan .unit.dim .ushadow, .plan .unit.dim .ushine { opacity: 0; }
+.plan .unit.dim .f-t { fill: var(--dim-t); stroke: transparent; } .plan .unit.dim .f-e { fill: var(--dim-e); } .plan .unit.dim .f-s { fill: var(--dim-s); }
+.plan .unit.dim .door { fill: var(--dim-e); }
 .plan .unit.dim text { fill: var(--p-dim-ink); }
-.plan .unit.dim .door { stroke: var(--p-part); }
 .plan .is-live .unit { cursor: pointer; }
-@media (hover: hover) {
-  .plan .is-live .unit[data-status=available]:hover .ubox { fill: var(--u-av-hi); }
-  .plan .is-live .unit[data-status=reserved]:hover .ubox { fill: var(--u-rs-hi); }
-  .plan .is-live .unit[data-status=rented]:hover .ubox { fill: var(--u-rt-hi); }
-}
-.plan .unit.hl[data-status=available] .ubox { fill: var(--u-av-hi); stroke: var(--u-av-bar); stroke-width: .1; }
-.plan .unit.hl[data-status=reserved] .ubox { fill: var(--u-rs-hi); stroke: var(--u-rs-bar); stroke-width: .1; }
-.plan .unit.hl[data-status=rented] .ubox { fill: var(--u-rt-hi); stroke: var(--u-rt-bar); stroke-width: .1; }
-.plan .unit.sel .ubox { stroke: var(--accent); stroke-width: .22; animation: selIn .5s var(--ease); }
-.plan .unit.sel[data-status=available] .ubox { fill: var(--u-av-hi); }
-@keyframes selIn { from { stroke-width: .8; stroke-opacity: 0; } }
+@media (hover: hover) { .plan .is-live .unit:not(.dim):hover { transform: translateY(-.32px); } .plan .is-live .unit:hover .f-t { filter: brightness(1.04); } }
+.plan .unit.hl { transform: translateY(-.32px); }
+.plan .unit.hl .f-t { stroke: var(--accent); stroke-width: .1; }
+.plan .unit.sel { transform: translateY(-.7px); }
+.plan .unit.sel .f-t { fill: var(--accent); stroke: var(--accent-ink); stroke-width: .06; }
+.plan .unit.sel .uid, .plan .unit.sel .usize { fill: #fff; }
+.plan .unit.sel .f-e { fill: var(--sel-e); } .plan .unit.sel .f-s { fill: var(--sel-s); }
 .plan .cam { transform-origin: 0 0; will-change: transform; }
 .plan.dragging, .plan.dragging .unit { cursor: grabbing; }
-/* level of detail: hide labels that would be too small to read */
 .plan.lod-0 .unit.tiny text, .plan.lod-0 .unit.small .usize, .plan.lod-0 .clabel { opacity: 0; }
 .plan.lod-1 .unit.tiny .usize { opacity: 0; }
+@media (prefers-reduced-motion: reduce) { .plan .unit { transition: none; } }
 
 /* ---------- hero ---------- */
 .hero { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); column-gap: clamp(32px, 6vw, 96px); row-gap: clamp(32px, 4vw, 56px); padding-top: clamp(40px, 7vw, 104px); align-items: end; }

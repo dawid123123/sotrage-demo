@@ -1,106 +1,110 @@
-// Interactive floor plan: SVG rendering, hover tooltip, tap/click selection,
-// drag to pan, wheel / pinch / buttons to zoom.
-
+// Interactive 3D (isometric) floor plan: every unit is a small block you can hover,
+// tap, highlight and book. Pan by dragging, zoom with wheel / pinch / double-tap / buttons.
 import { money, m2 } from './format.js';
 import { t } from './i18n.js';
 
-const GAP = 0.11; // half the spacing between neighbouring units, in metres
-const BAR = GAP + 0.16; // status bar sits just inside the unit, on its door side
+const COS = Math.cos(Math.PI / 6), SIN = 0.5;
+const GAP = 0.09;      // half the space between neighbouring units (m)
+const SLAB = 0.7;      // visible thickness of the floor slab
+const WALL = 1.5;      // height of the two back walls
+const PAD = 1.2;
 
-function doorLine(u) {
-  const garage = u.h >= 4 && 'MNOPQ'.includes(u.row); // roller doors span most of the front
-  const inset = garage ? Math.min(0.6, u.w * 0.12) : Math.min(0.3, Math.min(u.w, u.h) * 0.22);
-  switch (u.door) {
-    case 'top': return [u.x + inset, u.y + BAR, u.x + u.w - inset, u.y + BAR];
-    case 'bottom': return [u.x + inset, u.y + u.h - BAR, u.x + u.w - inset, u.y + u.h - BAR];
-    case 'left': return [u.x + BAR, u.y + inset, u.x + BAR, u.y + u.h - inset];
-    default: return [u.x + u.w - BAR, u.y + inset, u.x + u.w - BAR, u.y + u.h - inset];
-  }
+// Projection of a plan point (x, y in metres, z up) into the drawing.
+function projector(plan) {
+  const W = plan.width, H = plan.height;
+  const minX = -H * COS - PAD, minY = -WALL - PAD;
+  const VW = (W + H) * COS + PAD * 2, VH = (W + H) * SIN + WALL + SLAB + PAD * 2;
+  const P = (x, y, z = 0) => [(x - y) * COS - minX, (x + y) * SIN - z - minY];
+  const pts = (...list) => list.map((q) => P(...q).map((v) => v.toFixed(2)).join(',')).join(' ');
+  return { W, H, VW, VH, P, pts };
 }
 
-// One label size per plan keeps the typography even; narrow units scale down to fit.
-function unitMarkup(u, base) {
-  const fs = Math.max(0.28, Math.min(base, u.h * 0.3, u.w * 0.36));
-  // keep the labels clear of the status bar: nudge them away from the door side
-  const shift = Math.min(0.22, u.h * 0.08);
-  const cx = u.x + u.w / 2, cy = u.y + u.h / 2 + (u.door === 'bottom' ? -shift : u.door === 'top' ? shift : 0);
-  const showSize = u.h >= fs * 2.8 && u.w >= fs * 2.4;
-  const [x1, y1, x2, y2] = doorLine(u);
-  const lod = fs < 0.42 ? 'tiny' : fs < 0.75 ? 'small' : '';
+function unitMarkup(u, base, pr, UHmax) {
+  const UH = Math.min(UHmax, Math.max(0.45, u.h * 0.45)); // shallow lockers stay low so they don't hide the row behind
+  const x0 = u.x + GAP, y0 = u.y + GAP, x1 = u.x + u.w - GAP, y1 = u.y + u.h - GAP;
+  const { pts, P } = pr;
+  const fs = Math.max(0.26, Math.min(base, u.w * 0.34, u.h * 0.34));
+  const lod = fs < 0.4 ? 'tiny' : fs < 0.7 ? 'small' : '';
+  const showSize = u.h >= fs * 2.6 && u.w >= fs * 2.2;
+  const [cx, cy] = P((x0 + x1) / 2, (y0 + y1) / 2, UH);
+  const i = Math.min(0.45, (x1 - x0) * 0.12);
+  // roller door: on the visible south face, or as a strip on the roof edge for north-facing doors
+  const door = u.door === 'bottom'
+    ? `<polygon class="door" points="${pts([x0 + i, y1, 0], [x1 - i, y1, 0], [x1 - i, y1, UH * 0.82], [x0 + i, y1, UH * 0.82])}"/>`
+    : `<polygon class="door" points="${pts([x0 + i, y0 + 0.06, UH], [x1 - i, y0 + 0.06, UH], [x1 - i, y0 + 0.24, UH], [x0 + i, y0 + 0.24, UH])}"/>`;
   return `<g class="unit ${lod}" data-id="${u.id}">
-    <rect class="ushadow" x="${u.x + GAP}" y="${u.y + GAP + 0.07}" width="${u.w - GAP * 2}" height="${u.h - GAP * 2}" rx="0.14"/>
-    <rect class="ubox" x="${u.x + GAP}" y="${u.y + GAP}" width="${u.w - GAP * 2}" height="${u.h - GAP * 2}" rx="0.14"/>
-    <rect class="ushine" x="${u.x + GAP + 0.06}" y="${u.y + GAP + 0.05}" width="${Math.max(0, u.w - GAP * 2 - 0.12)}" height="0.06" rx="0.03"/>
-    <line class="door" x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}"/>
-    <text x="${cx}" y="${showSize ? cy - fs * 0.12 : cy + fs * 0.36}" font-size="${fs}" class="uid">${u.id}</text>
-    ${showSize ? `<text x="${cx}" y="${cy + fs * 0.98}" font-size="${fs * 0.7}" class="usize">${m2(u.size)}</text>` : ''}
+    <polygon class="f-e" points="${pts([x1, y0, 0], [x1, y1, 0], [x1, y1, UH], [x1, y0, UH])}"/>
+    <polygon class="f-s" points="${pts([x0, y1, 0], [x1, y1, 0], [x1, y1, UH], [x0, y1, UH])}"/>
+    <polygon class="f-t" points="${pts([x0, y0, UH], [x1, y0, UH], [x1, y1, UH], [x0, y1, UH])}"/>
+    ${door}
+    <text x="${cx.toFixed(2)}" y="${(showSize ? cy - fs * 0.05 : cy + fs * 0.35).toFixed(2)}" font-size="${fs.toFixed(2)}" class="uid">${u.id}</text>
+    ${showSize ? `<text x="${cx.toFixed(2)}" y="${(cy + fs * 0.85).toFixed(2)}" font-size="${(fs * 0.68).toFixed(2)}" class="usize">${m2(u.size)}</text>` : ''}
   </g>`;
 }
 
-function rowBlocks(units) {
-  const rows = new Map();
-  for (const u of units) {
-    const r = rows.get(u.row) || { x1: Infinity, y1: Infinity, x2: -Infinity, y2: -Infinity };
-    r.x1 = Math.min(r.x1, u.x); r.y1 = Math.min(r.y1, u.y);
-    r.x2 = Math.max(r.x2, u.x + u.w); r.y2 = Math.max(r.y2, u.y + u.h);
-    rows.set(u.row, r);
-  }
-  return [...rows.values()].map((r) => `<rect class="block" x="${r.x1}" y="${r.y1}" width="${r.x2 - r.x1}" height="${r.y2 - r.y1}"/>`).join('');
+function planMarkup(plan, units, { interactive }) {
+  const pr = projector(plan);
+  const { W, H, P, pts } = pr;
+  const UH = plan.id === 'large' ? 1.6 : 0.85;
+  const base = plan.font || 0.6;
+  const label = (x, y, text, cls = 'clabel', size) => { const [a, b] = P(x, y, 0); return `<text class="${cls}" x="${a.toFixed(2)}" y="${b.toFixed(2)}"${size ? ` font-size="${size}"` : ''}>${text}</text>`; };
+
+  const slab = `
+    <polygon class="slab-shadow" points="${pts([0.6, 0.6, -SLAB - 0.5], [W + 0.6, 0.6, -SLAB - 0.5], [W + 0.6, H + 0.6, -SLAB - 0.5], [0.6, H + 0.6, -SLAB - 0.5])}"/>
+    <polygon class="slab-e" points="${pts([W, 0, 0], [W, H, 0], [W, H, -SLAB], [W, 0, -SLAB])}"/>
+    <polygon class="slab-s" points="${pts([0, H, 0], [W, H, 0], [W, H, -SLAB], [0, H, -SLAB])}"/>
+    <polygon class="floor" points="${pts([0, 0, 0], [W, 0, 0], [W, H, 0], [0, H, 0])}"/>
+    <polygon class="wall-n" points="${pts([0, 0, 0], [W, 0, 0], [W, 0, WALL], [0, 0, WALL])}"/>
+    <polygon class="wall-w" points="${pts([0, 0, 0], [0, H, 0], [0, H, WALL], [0, 0, WALL])}"/>
+    <polyline class="wall-cap" points="${pts([0, H, WALL], [0, 0, WALL], [W, 0, WALL])}"/>
+    <polyline class="lip" points="${pts([W, 0, 0.001], [W, H, 0.001], [0, H, 0.001])}"/>`;
+  const corridors = plan.corridors.map((c) => {
+    const text = c.key ? t(c.key, { n: c.n }) : t('plan.corridor', { n: c.n });
+    const cls = c.drive ? 'corr drive' : 'corr';
+    const lane = c.drive ? `<polyline class="lane" points="${pts([c.x + 2, c.y + c.h / 2, 0], [c.x + c.w - 2, c.y + c.h / 2, 0])}"/>` : '';
+    const lx = c.vertical ? c.x + c.w / 2 : c.x + c.w - 1.2, ly = c.vertical ? c.y + c.h - 1.2 : c.y + c.h / 2 + 0.15;
+    return `<polygon class="${cls}" points="${pts([c.x, c.y, 0], [c.x + c.w, c.y, 0], [c.x + c.w, c.y + c.h, 0], [c.x, c.y + c.h, 0])}"/>${lane}
+      ${label(lx, ly, text, c.quiet ? 'clabel q' : 'clabel')}`;
+  }).join('');
+  const rooms = plan.rooms.map((r) => {
+    const z = 0.35, [a, b] = P(r.x + r.w / 2, r.y + r.h / 2, z);
+    return `<g class="room">
+      <polygon class="r-e" points="${pts([r.x + r.w, r.y, 0], [r.x + r.w, r.y + r.h, 0], [r.x + r.w, r.y + r.h, z], [r.x + r.w, r.y, z])}"/>
+      <polygon class="r-s" points="${pts([r.x, r.y + r.h, 0], [r.x + r.w, r.y + r.h, 0], [r.x + r.w, r.y + r.h, z], [r.x, r.y + r.h, z])}"/>
+      <polygon class="r-t" points="${pts([r.x, r.y, z], [r.x + r.w, r.y, z], [r.x + r.w, r.y + r.h, z], [r.x, r.y + r.h, z])}"/>
+      <text class="rlabel" x="${a.toFixed(2)}" y="${(b + 0.2).toFixed(2)}" font-size="${Math.min(0.62, r.w * 0.09).toFixed(2)}">${t(r.key)}</text></g>`;
+  }).join('');
+  const fillers = plan.fillers.map((f) => `<polygon class="filler" points="${pts([f.x, f.y, 0], [f.x + f.w, f.y, 0], [f.x + f.w, f.y + f.h, 0], [f.x, f.y + f.h, 0])}"/>`).join('');
+  const openings = plan.openings.filter((o) => !o.noLabel).map((o) => {
+    const mx = (o.x1 + o.x2) / 2, my = (o.y1 + o.y2) / 2;
+    const gap = `<polyline class="opening" points="${pts([Math.min(o.x1, W), Math.min(o.y1, H), 0.01], [Math.min(o.x2, W), Math.min(o.y2, H), 0.01])}"/>`;
+    const lx = o.side === 'right' ? W + 1.6 : mx, ly = o.side === 'right' ? my : H + 1.4;
+    return gap + label(lx, ly, `${t(o.key)} ${o.side === 'right' ? '↖' : '↑'}`, 'olabel');
+  }).join('');
+  // painter's order: blocks further back are drawn first
+  const sorted = [...units].sort((a, b) => (a.x + a.w / 2 + a.y + a.h / 2) - (b.x + b.w / 2 + b.y + b.h / 2));
+  return `${slab}${corridors}${fillers}${rooms}
+    <g class="units ${interactive ? 'is-live' : ''}">${sorted.map((u) => unitMarkup(u, base, pr, UH)).join('')}</g>${openings}`;
 }
 
-function planMarkup(plan, units, { interactive }) {
-  const W = plan.width, H = plan.height;
-  const corridors = plan.corridors.map((c) => {
-    const label = c.key ? t(c.key, { n: c.n }) : t('plan.corridor', { n: c.n });
-    const cls = c.drive ? 'corridor drive' : 'corridor';
-    if (c.vertical) return `<rect class="${cls}" x="${c.x}" y="${c.y}" width="${c.w}" height="${c.h}"/>
-         <line class="cline" x1="${c.x + c.w / 2}" y1="${c.y + 1}" x2="${c.x + c.w / 2}" y2="${c.y + c.h - 1}"/>
-         <text class="clabel" transform="translate(${c.x + c.w / 2 + 0.2} ${c.y + c.h / 2}) rotate(-90)">${label}</text>`;
-    if (c.quiet) return `<rect class="${cls} quiet" x="${c.x}" y="${c.y}" width="${c.w}" height="${c.h}"/>
-         <text class="clabel q" x="${c.x + c.w / 2}" y="${c.y + c.h / 2 + 0.16}">${label}</text>`;
-    return `<rect class="${cls}" x="${c.x}" y="${c.y}" width="${c.w}" height="${c.h}"/>
-         ${c.drive
-           ? `<line class="dline" x1="${c.x + 20}" y1="${c.y + c.h / 2}" x2="${c.x + c.w - 2}" y2="${c.y + c.h / 2}"/>`
-           : `<line class="cline" x1="${c.x + 15}" y1="${c.y + c.h / 2}" x2="${c.x + c.w - 7}" y2="${c.y + c.h / 2}"/>`}
-         <text class="clabel end" x="${c.x + c.w - 1}" y="${c.y + c.h / 2 + (c.drive ? -0.6 : 0.22)}">${label}</text>`;
-  }).join('');
-  const rooms = plan.rooms.map((r) => `
-    <rect class="room" x="${r.x}" y="${r.y}" width="${r.w}" height="${r.h}"/>
-    ${r.desk ? `<rect class="desk" x="${r.x + r.w / 2 - Math.min(3, r.w / 3)}" y="${r.y + 0.8}" width="${Math.min(6, r.w * 2 / 3)}" height="1" rx="0.25"/>` : ''}
-    <text class="rlabel" x="${r.x + r.w / 2}" y="${r.y + (r.desk ? r.h * 0.72 : r.h / 2 + 0.3)}" font-size="${Math.min(0.6, r.w * 0.09)}">${t(r.key)}</text>`).join('');
-  const fillers = plan.fillers.map((f) => `<rect class="filler" x="${f.x}" y="${f.y}" width="${f.w}" height="${f.h}"/>`).join('');
-  const openings = plan.openings.map((o) => {
-    const mid = [(o.x1 + o.x2) / 2, (o.y1 + o.y2) / 2];
-    const line = `<line class="opening" x1="${o.x1}" y1="${o.y1}" x2="${o.x2}" y2="${o.y2}"/>`;
-    if (o.noLabel) return line;
-    if (o.side === 'right') return `${line}<text class="olabel" x="${o.x1 - 0.8}" y="${mid[1] + 0.25}" text-anchor="end" style="text-anchor:end">${t(o.key)} ←</text>`;
-    if (o.side === 'top') return `${line}<text class="olabel" x="${mid[0]}" y="${o.y1 + 1.4}">${t(o.key)} ↓</text>`;
-    return `${line}<text class="olabel" x="${mid[0]}" y="${o.y1 - 1}">${t(o.key)} ↑</text>`;
-  }).join('');
-  return `
-    <rect class="floor" x="0.5" y="0.5" width="${W - 1}" height="${H - 1}"/>
-    <defs><pattern id="hatch" width="0.6" height="0.6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="0.6" height="0.6" style="fill:var(--p-corr)"/><rect width="0.12" height="0.6" style="fill:var(--p-part)"/></pattern>
-      ${['av', 'rs', 'rt'].map((k) => `<linearGradient id="ug-${k}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" style="stop-color:var(--u-${k})"/><stop offset="1" style="stop-color:var(--u-${k}-lo)"/></linearGradient>`).join('')}
-    </defs>
-    ${corridors}${rooms}${fillers}
-    <g class="blocks">${rowBlocks(units)}</g>
-    <g class="units ${interactive ? 'is-live' : ''}">${units.map((u) => unitMarkup(u, plan.font || 0.6)).join('')}</g>
-    <rect class="outer" x="0.5" y="0.5" width="${W - 1}" height="${H - 1}"/>
-    ${openings}`;
-}
+const DEFS = `<defs><pattern id="hatch" width="0.6" height="0.6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="0.6" height="0.6" style="fill:var(--p-corr)"/><rect width="0.12" height="0.6" style="fill:var(--p-part)"/></pattern>
+  <linearGradient id="wallg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" style="stop-color:var(--wall-top)"/><stop offset="1" style="stop-color:var(--wall-bot)"/></linearGradient></defs>`;
 
 // Static preview (landing page). Not interactive.
 export function renderPreview(el, plan, units, statusOf) {
-  el.innerHTML = `<svg viewBox="0 0 ${plan.width} ${plan.height}" class="plan preview" aria-hidden="true">${planMarkup(plan, units, { interactive: false })}</svg>`;
+  const { VW, VH } = projector(plan);
+  el.innerHTML = `<svg viewBox="0 0 ${VW.toFixed(2)} ${VH.toFixed(2)}" class="plan iso3d preview" aria-hidden="true">${DEFS}${planMarkup(plan, units, { interactive: false })}</svg>`;
   el.querySelectorAll('.unit').forEach((g) => { g.dataset.status = statusOf(g.dataset.id); });
 }
 
 // camera: a persistent {k, tx, ty} object so zoom survives re-renders (e.g. language switch).
 export function createFloorPlan(host, { plan, units, statusOf, onSelect, onZoom, onHover, camera }) {
-  const W = plan.width, H = plan.height;
+  const pr = projector(plan);
+  const W = pr.VW, H = pr.VH; // camera works in drawing units
+  const UH = plan.id === 'large' ? 1.6 : 0.85;
   const byId = new Map(units.map((u) => [u.id, u]));
   host.innerHTML = `
-    <svg viewBox="0 0 ${W} ${H}" class="plan" role="application" aria-label="${t('map.label')}">
+    <svg viewBox="0 0 ${W.toFixed(2)} ${H.toFixed(2)}" class="plan iso3d" role="application" aria-label="${t('map.label')}">${DEFS}
       <g class="cam">${planMarkup(plan, units, { interactive: true })}</g>
     </svg>
     <div class="tip" role="tooltip" hidden></div>`;
@@ -264,8 +268,9 @@ export function createFloorPlan(host, { plan, units, statusOf, onSelect, onZoom,
     reset() { home(true); },
     focus(id) {
       const u = byId.get(id); if (!u) return false;
-      c.k = Math.max(c.k, Math.min(5, 14 / Math.max(u.w, u.h)));
-      c.tx = W / 2 - (u.x + u.w / 2) * c.k; c.ty = H / 2 - (u.y + u.h / 2) * c.k;
+      c.k = Math.max(c.k, Math.min(5, 16 / Math.max(u.w, u.h)));
+      const [px, py] = pr.P(u.x + u.w / 2, u.y + u.h / 2, UH);
+      c.tx = W / 2 - px * c.k; c.ty = H / 2 - py * c.k;
       apply(true);
       return true;
     },
