@@ -7,6 +7,7 @@ import { t, getLang, setLang, onLangChange, LANGS } from './i18n.js';
 import { createFloorPlan, renderPreview } from './floorplan.js';
 import { statusLabel, unitLocation, ICON, defaultFilters, activeFilterCount, matchesFilters, renderFilters, detailsMarkup, openBooking } from './components.js';
 import { PHOTOS, facadeScene } from './visuals.js';
+import { getScheme, toggleScheme, onSchemeChange } from './theme.js';
 
 const IC = {
   sizes: '<svg viewBox="0 0 24 24" class="ic"><rect x="3" y="3" width="8" height="8" rx="1"/><rect x="13" y="3" width="8" height="8" rx="1"/><rect x="3" y="13" width="18" height="8" rx="1"/></svg>',
@@ -18,6 +19,14 @@ const IC = {
   minus: '<svg viewBox="0 0 24 24" class="ic"><path d="M5 12h14"/></svg>',
   fit: '<svg viewBox="0 0 24 24" class="ic"><path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/></svg>',
   search: '<svg viewBox="0 0 24 24" class="ic"><circle cx="11" cy="11" r="6.5"/><path d="M20 20l-4.2-4.2"/></svg>',
+  sun: '<svg viewBox="0 0 24 24" class="ic"><circle cx="12" cy="12" r="4"/><path d="M12 2.5v2M12 19.5v2M4.6 4.6l1.4 1.4M18 18l1.4 1.4M2.5 12h2M19.5 12h2M4.6 19.4L6 18M18 6l1.4-1.4"/></svg>',
+  moon: '<svg viewBox="0 0 24 24" class="ic"><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z"/></svg>',
+  clock: '<svg viewBox="0 0 24 24" class="ic"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/></svg>',
+  key: '<svg viewBox="0 0 24 24" class="ic"><circle cx="8" cy="15" r="4"/><path d="M11 12l8.5-8.5M16 7l2.5 2.5"/></svg>',
+  car: '<svg viewBox="0 0 24 24" class="ic"><path d="M4 16v-4l2-5h12l2 5v4M4 16h16M4 16v2.5M20 16v2.5"/><circle cx="7.5" cy="13" r=".8"/><circle cx="16.5" cy="13" r=".8"/></svg>',
+  phone: '<svg viewBox="0 0 24 24" class="ic"><path d="M5 4h4l2 5-2.5 1.5a11 11 0 0 0 5 5L15 13l5 2v4a1 1 0 0 1-1 1A16 16 0 0 1 4 5a1 1 0 0 1 1-1z"/></svg>',
+  mail: '<svg viewBox="0 0 24 24" class="ic"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3.5 6.5l8.5 6 8.5-6"/></svg>',
+  up: '<svg viewBox="0 0 24 24" class="ic"><path d="M12 19V5M6 11l6-6 6 6"/></svg>',
   menu: '<svg viewBox="0 0 24 24" class="ic"><path d="M4 8h16M4 16h16"/></svg>',
   floors: '<svg viewBox="0 0 24 24" class="ic"><path d="M3 9l9-5 9 5-9 5-9-5z"/><path d="M3 14l9 5 9-5"/></svg>',
   garage: '<svg viewBox="0 0 24 24" class="ic"><path d="M3 10l9-6 9 6v10H3z"/><path d="M7 20v-7h10v7M7 15.5h10M7 18h10"/></svg>',
@@ -57,6 +66,7 @@ function renderShell() {
         <div class="lang" role="group" aria-label="${t('nav.lang')}">
           ${LANGS.map((l) => `<button type="button" data-lang="${l.id}" aria-pressed="${l.id === getLang()}" title="${l.name}" lang="${l.id}">${l.label}</button>`).join('')}
         </div>
+        <button type="button" class="icon-btn theme-btn" aria-label="${getScheme() === 'dark' ? t('nav.theme.light') : t('nav.theme.dark')}" title="${getScheme() === 'dark' ? t('nav.theme.light') : t('nav.theme.dark')}">${getScheme() === 'dark' ? IC.sun : IC.moon}</button>
         <a class="btn primary sm head-cta" href="#map">${t('nav.cta')}</a>
         <button class="icon-btn menu-btn" aria-expanded="${state.menuOpen}" aria-controls="mnav" aria-label="${state.menuOpen ? t('nav.close') : t('nav.menu')}">${state.menuOpen ? ICON.close : IC.menu}</button>
       </div>
@@ -67,7 +77,40 @@ function renderShell() {
       <a href="#bookings">${t('nav.bookings')}${n ? `<span class="count">${n}</span>` : ''}</a>
       <a class="btn primary block lg" href="#map">${t('nav.cta')}</a>
     </div>`;
-  foot.innerHTML = `<div class="foot-in"><span class="logo sm"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2.5" y="2.5" width="19" height="19" rx="4.5"/><path d="M7 9.5h10M7 13h10M7 16.5h10"/></svg>Storage</span><p>${t('footer.note')}</p></div>`;
+  const logo = '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2.5" y="2.5" width="19" height="19" rx="4.5"/><path d="M7 9.5h10M7 13h10M7 16.5h10"/></svg>';
+  foot.innerHTML = `
+    <div class="foot-in">
+      <div class="foot-brand">
+        <a class="logo" href="#home">${logo}<span>Storage</span></a>
+        <p>${t('footer.note')}</p>
+        <a class="btn primary" href="#map">${t('nav.cta')}${ICON.arrow}</a>
+      </div>
+      <nav class="foot-col" aria-label="${t('foot.explore')}">
+        <h3>${t('foot.explore')}</h3>
+        <a href="#map">${t('map.title')}</a>
+        <a href="#locations">${t('nav.locations')}</a>
+        <a href="#how">${t('nav.how')}</a>
+        <a href="#bookings">${t('nav.bookings')}</a>
+      </nav>
+      <div class="foot-col">
+        <h3>${t('foot.sizes')}</h3>
+        ${CATEGORIES.map((c) => `<button type="button" class="foot-link" data-foot-cat="${c.id}">${t('cat.' + c.id)}</button>`).join('')}
+      </div>
+      <div class="foot-col">
+        <h3>${t('foot.hours')}</h3>
+        <p>${t('foot.hours.1')}</p><p>${t('foot.hours.2')}</p><p class="accent">${t('foot.hours.3')}</p>
+      </div>
+      <div class="foot-col">
+        <h3>${t('foot.contact')}</h3>
+        <p>${IC.pin}${t('foot.address')}</p>
+        <p>${IC.phone}+354 555 0199</p>
+        <p>${IC.mail}hallo@storage.is</p>
+      </div>
+    </div>
+    <div class="foot-base">
+      <span>${t('foot.copy')}</span>
+      <button type="button" class="foot-link up" data-top>${t('foot.top')}${IC.up}</button>
+    </div>`;
   markNav();
 }
 function markNav() {
@@ -75,7 +118,14 @@ function markNav() {
   head.querySelectorAll('.nav a').forEach((a) => a.classList.toggle('active', a.dataset.route === r));
 }
 
+foot.addEventListener('click', (e) => {
+  const c = e.target.closest('[data-foot-cat]');
+  if (c) { state.filters = defaultFilters(); state.filters.categories.add(c.dataset.footCat); state.selectedId = null; if (currentRoute() === 'map') route({ keepScroll: false }); else location.hash = 'map'; return; }
+  if (e.target.closest('[data-top]')) window.scrollTo({ top: 0, behavior: 'smooth' });
+});
+
 head.addEventListener('click', (e) => {
+  if (e.target.closest('.theme-btn')) { toggleScheme(); return; }
   const l = e.target.closest('[data-lang]');
   if (l) { setLang(l.dataset.lang); return; }
   if (e.target.closest('.menu-btn')) { state.menuOpen = !state.menuOpen; renderShell(); return; }
@@ -153,16 +203,31 @@ function renderHome() {
 
   <section class="wrap sec" id="locations">
     <div class="sec-head"><h2>${t('home.loc.title')}</h2><p>${t('home.loc.sub')}</p></div>
-    <a class="loc" href="#map">
+    <div class="loc">
       <div class="loc-text">
         <span class="loc-ic">${IC.pin}</span>
         <h3>${t('home.loc.name')}</h3>
         <p>${t('home.loc.meta', { n: UNITS.length })}</p>
-        <div class="legend inline">${STATUSES.map((s) => statusLabel(s)).join('')}</div>
-        <span class="btn secondary">${t('home.loc.cta')}${ICON.arrow}</span>
+        <dl class="loc-info">
+          <div><dt>${IC.pin}${t('home.loc.address')}</dt><dd>${t('foot.address')}</dd></div>
+          <div><dt>${IC.clock}${t('home.loc.hours')}</dt><dd>${t('foot.hours.1').replace(/^[^:]*:\s*/, '')} · ${t('foot.hours.2')}</dd></div>
+          <div><dt>${IC.key}${t('home.loc.access')}</dt><dd>${t('home.loc.access.v')}</dd></div>
+          <div><dt>${IC.car}${t('home.loc.parking')}</dt><dd>${t('home.loc.parking.v')}</dd></div>
+        </dl>
+        <a class="btn secondary" href="#map">${t('home.loc.cta')}${ICON.arrow}</a>
       </div>
-      <div class="loc-plan" id="loc-plan"></div>
-    </a>
+      <a class="loc-plan" id="loc-plan" href="#map" aria-label="${t('home.loc.cta')}"></a>
+    </div>
+  </section>
+
+  <section class="wrap sec stats-sec">
+    <div class="stats">
+      <h2>${t('stats.title')}</h2>
+      <div class="stat"><strong>${UNITS.length}</strong><span>${t('stats.units')}</span></div>
+      <div class="stat"><strong>24/7</strong><span>${t('stats.access')}</span></div>
+      <div class="stat"><strong>3</strong><span>${t('stats.areas')}</span></div>
+      <div class="stat"><strong>${money(PRICE_MIN)}</strong><span>${t('stats.from')}</span></div>
+    </div>
   </section>
 
   <section class="wrap sec faq">
@@ -212,6 +277,7 @@ function renderMap() {
         </div>
         <div class="map-frame">
           <div class="plan-host" id="plan"></div>
+          ${isTouch && !state.hintSeen ? `<div class="map-hint" id="map-hint">${t('map.hint')}</div>` : ''}
           <div class="zoom" role="group" aria-label="Zoom">
             <button type="button" data-zoom="in" aria-label="${t('map.zoomIn')}" title="${t('map.zoomIn')}">${IC.plus}</button>
             <span class="zoom-pct" id="zoom-pct">100%</span>
@@ -241,6 +307,8 @@ function renderMap() {
   </section>`;
 
   mountPlan();
+  const hint = document.getElementById('map-hint');
+  if (hint) { const hide = () => { state.hintSeen = true; hint.classList.add('gone'); }; setTimeout(hide, 4500); document.getElementById('plan').addEventListener('pointerdown', hide, { once: true }); }
   renderFilters(document.getElementById('filters'), state.filters, onFilterChange);
 
   app.querySelector('.plan-tabs').addEventListener('click', (e) => {
@@ -534,6 +602,7 @@ function route({ keepScroll = false } = {}) {
 
 window.addEventListener('hashchange', () => { state.menuOpen = false; renderShell(); route(); });
 window.addEventListener('resize', () => paintToggle());
+onSchemeChange(() => renderShell());
 onLangChange(() => { renderShell(); route({ keepScroll: true }); toast(t('toast.lang')); });
 store.subscribe(() => renderShell());
 renderShell();

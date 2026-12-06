@@ -303,7 +303,7 @@ export function openBooking(root, unitId, { onClose, onChangeUnit, onBooked }) {
           <div><dt>${t('b.phone')}</dt><dd>${esc(st.phone)}</dd></div>
         </dl>
         <fieldset class="pay">
-          <legend>${t('b.pay.h')} <span class="demo-tag">${t('b.pay.demo')}</span></legend>
+          <legend>${t('b.pay.h')}</legend>
           ${[['card', 'b.pay.card'], ['invoice', 'b.pay.invoice']].map(([v, k]) => `
             <label class="radio ${st.method === v ? 'on' : ''}"><input type="radio" name="method" value="${v}" ${st.method === v ? 'checked' : ''}><span><strong>${t(k)}</strong><small>${t(k + '.d')}</small></span></label>`).join('')}
         </fieldset>
@@ -329,7 +329,7 @@ export function openBooking(root, unitId, { onClose, onChangeUnit, onBooked }) {
           <div><dt>${t('b.sum.unit')}</dt><dd>${b.unitId} · ${m2(unit.size)}</dd></div>
           <div><dt>${t('b.sum.start')}</dt><dd>${longDate(b.start)}</dd></div>
           <div><dt>${t('b.sum.monthly')}</dt><dd>${money(b.price)}</dd></div>
-          <div><dt>${t('b.payment')}</dt><dd>${t('b.method.' + b.method)} · ${b.transactionId} (${t('b.simulated')})</dd></div>
+          <div><dt>${t('b.payment')}</dt><dd>${t('b.method.' + b.method)} · ${b.transactionId}</dd></div>
         </dl>
         <details class="mail">
           <summary>${ICON.mail}${t('b.mail', { email: esc(b.email) })}</summary>

@@ -22,7 +22,8 @@ function unitMarkup(u) {
   const cx = u.x + u.w / 2, cy = u.y + u.h / 2;
   const showSize = u.h >= 2 && u.w >= 1.4;
   const [x1, y1, x2, y2] = doorLine(u);
-  return `<g class="unit" data-id="${u.id}">
+  const lod = fs < 0.42 ? 'tiny' : fs < 0.75 ? 'small' : '';
+  return `<g class="unit ${lod}" data-id="${u.id}">
     <rect x="${u.x + GAP}" y="${u.y + GAP}" width="${u.w - GAP * 2}" height="${u.h - GAP * 2}" rx="0.08"/>
     <line class="door" x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}"/>
     <text x="${cx}" y="${showSize ? cy - fs * 0.12 : cy + fs * 0.36}" font-size="${fs}" class="uid">${u.id}</text>
@@ -48,9 +49,9 @@ function planMarkup(plan, units, { interactive }) {
     const cls = c.drive ? 'corridor drive' : 'corridor';
     if (c.vertical) return `<rect class="${cls}" x="${c.x}" y="${c.y}" width="${c.w}" height="${c.h}"/>
          <line class="cline" x1="${c.x + c.w / 2}" y1="${c.y + 1}" x2="${c.x + c.w / 2}" y2="${c.y + c.h - 1}"/>
-         <text class="clabel" transform="translate(${c.x + c.w / 2 + 0.22} ${c.y + c.h / 2 + 6}) rotate(-90)">${label}</text>`;
+         <text class="clabel" transform="translate(${c.x + c.w / 2 + 0.2} ${c.y + c.h / 2}) rotate(-90)">${label}</text>`;
     if (c.quiet) return `<rect class="${cls} quiet" x="${c.x}" y="${c.y}" width="${c.w}" height="${c.h}"/>
-         <text class="clabel" x="${c.x + c.w / 2}" y="${c.y + c.h / 2 + 0.22}">${label}</text>`;
+         <text class="clabel q" x="${c.x + c.w / 2}" y="${c.y + c.h / 2 + 0.16}">${label}</text>`;
     return `<rect class="${cls}" x="${c.x}" y="${c.y}" width="${c.w}" height="${c.h}"/>
          ${c.drive
            ? `<line class="dline" x1="${c.x + 20}" y1="${c.y + c.h / 2}" x2="${c.x + c.w - 2}" y2="${c.y + c.h / 2}"/>`
@@ -72,7 +73,7 @@ function planMarkup(plan, units, { interactive }) {
   }).join('');
   return `
     <rect class="floor" x="0.5" y="0.5" width="${W - 1}" height="${H - 1}"/>
-    <defs><pattern id="hatch" width="0.6" height="0.6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="0.6" height="0.6" fill="#EFEFEB"/><rect width="0.12" height="0.6" fill="#D9D9D4"/></pattern></defs>
+    <defs><pattern id="hatch" width="0.6" height="0.6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="0.6" height="0.6" style="fill:var(--p-corr)"/><rect width="0.12" height="0.6" style="fill:var(--p-part)"/></pattern></defs>
     ${corridors}${rooms}${fillers}
     <g class="blocks">${rowBlocks(units)}</g>
     <g class="units ${interactive ? 'is-live' : ''}">${units.map(unitMarkup).join('')}</g>
@@ -114,6 +115,11 @@ export function createFloorPlan(host, { plan, units, statusOf, onSelect, onZoom,
     cam.style.transition = animate ? 'transform .45s cubic-bezier(.22,.8,.24,1)' : 'none';
     cam.style.transform = `translate(${c.tx}px, ${c.ty}px) scale(${c.k})`;
     svg.classList.toggle('zoomed', c.k > 1.05);
+    // level of detail: pixels per metre on screen decides which labels are readable
+    const r = host.getBoundingClientRect();
+    const ppm = Math.min(r.width / W, r.height / H) * c.k;
+    svg.classList.toggle('lod-0', ppm < 24);
+    svg.classList.toggle('lod-1', ppm >= 24 && ppm < 34);
     onZoom?.(c.k);
   };
   const toSvg = (cx, cy) => {
@@ -127,6 +133,7 @@ export function createFloorPlan(host, { plan, units, statusOf, onSelect, onZoom,
     c.k = nk; apply(animate);
   };
 
+  svg.addEventListener('dblclick', (e) => { if (!e.target.closest('.unit')) zoomAt(toSvg(e.clientX, e.clientY), 2, true); });
   svg.addEventListener('wheel', (e) => {
     e.preventDefault();
     zoomAt(toSvg(e.clientX, e.clientY), Math.exp(-e.deltaY * (e.ctrlKey ? 0.01 : 0.0018)));
@@ -167,10 +174,18 @@ export function createFloorPlan(host, { plan, units, statusOf, onSelect, onZoom,
       pinchDist = d; moved = 99;
     }
   };
+  let lastTap = null;
   const end = (e) => {
     if (!pointers.has(e.pointerId)) return;
     pointers.delete(e.pointerId);
     if (pointers.size === 0) {
+      // double-tap on empty floor zooms in (phones)
+      if (!downUnit && moved <= 6 && e.type === 'pointerup' && e.pointerType === 'touch') {
+        const now = Date.now();
+        if (lastTap && now - lastTap.t < 320 && Math.hypot(e.clientX - lastTap.x, e.clientY - lastTap.y) < 30) {
+          zoomAt(toSvg(e.clientX, e.clientY), 2, true); lastTap = null;
+        } else lastTap = { t: now, x: e.clientX, y: e.clientY };
+      }
       if (downUnit && moved <= 6 && e.type === 'pointerup') onSelect(downUnit);
       downUnit = null; last = null; svg.classList.remove('dragging');
     } else if (pointers.size === 1) {

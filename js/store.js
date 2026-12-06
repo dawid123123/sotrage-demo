@@ -55,7 +55,7 @@ export function generateRef() {
 // Fake payment processor: always succeeds after a short delay.
 export function mockProcessPayment({ amount, method }) {
   return new Promise((resolve) => setTimeout(() => resolve({
-    ok: true, amount, method, transactionId: 'DEMO-' + Date.now().toString(36).toUpperCase(),
+    ok: true, amount, method, transactionId: 'TX-' + Date.now().toString(36).toUpperCase(),
   }), 1400));
 }
 
