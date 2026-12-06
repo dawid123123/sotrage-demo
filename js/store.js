@@ -1,5 +1,6 @@
 // Local persistence for demo bookings + mock services (email, payment, access codes).
 import { UNIT_BY_ID } from './data.js';
+import { currentUser } from './auth.js';
 
 const KEY = 'storage-demo:v2'; // v2: new two-wing floor plan (unit IDs changed)
 const listeners = new Set();
@@ -22,7 +23,11 @@ function save() {
 
 export const store = {
   subscribe(fn) { listeners.add(fn); return () => listeners.delete(fn); },
-  bookings() { return [...db.bookings].sort((a, b) => b.createdAt - a.createdAt); },
+  // Bookings shown to the current visitor: their account's bookings, or guest bookings when logged out.
+  bookings() {
+    const me = currentUser()?.email || null;
+    return db.bookings.filter((b) => (b.owner || null) === me).sort((a, b) => b.createdAt - a.createdAt);
+  },
   outbox() { return db.outbox; },
   lastCustomer() { return db.customer; },
   rememberCustomer(c) { db.customer = c; save(); },
@@ -30,7 +35,7 @@ export const store = {
   statusOf(unit) {
     return db.bookings.some((b) => b.unitId === unit.id) ? 'rented' : unit.status;
   },
-  bookingFor(id) { return db.bookings.find((b) => b.unitId === id) || null; },
+  bookingFor(id) { return this.bookings().find((b) => b.unitId === id) || null; },
   isBookable(unit) { return this.statusOf(unit) === 'available'; },
 
   addBooking(booking) { db.bookings.push(booking); save(); return booking; },

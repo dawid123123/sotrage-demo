@@ -4,6 +4,7 @@ import { CATEGORIES, SIZE_STEPS, PRICE_MIN, PRICE_MAX, UNIT_BY_ID, CEILING_HEIGH
 import { store, generateAccessCode, generateRef, mockProcessPayment, mockSendEmail } from './store.js';
 import { money, m2, dims, metres, esc, isoDate, parseIso, longDate, shortDate, addDays } from './format.js';
 import { t, getLang } from './i18n.js';
+import { currentUser, login, register } from './auth.js';
 
 export const unitLocation = (u) => (u.plan === 'large' ? t('unit.loc.garage', { row: u.row }) : t('unit.loc.floor', { floor: u.floor, row: u.row }));
 
@@ -15,6 +16,8 @@ export const ICON = {
   arrow: '<svg viewBox="0 0 24 24" class="ic"><path d="M5 12h14M13 6l6 6-6 6"/></svg>',
   back: '<svg viewBox="0 0 24 24" class="ic"><path d="M19 12H5M11 6l-6 6 6 6"/></svg>',
   copy: '<svg viewBox="0 0 24 24" class="ic"><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V5a1 1 0 0 0-1-1H5a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h3"/></svg>',
+  user: '<svg viewBox="0 0 24 24" class="ic"><circle cx="12" cy="8.5" r="3.5"/><path d="M5 20c1.2-3.6 3.8-5.5 7-5.5s5.8 1.9 7 5.5"/></svg>',
+  eye: '<svg viewBox="0 0 24 24" class="ic"><path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z"/><circle cx="12" cy="12" r="3"/></svg>',
   mail: '<svg viewBox="0 0 24 24" class="ic"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3.5 6.5l8.5 6 8.5-6"/></svg>',
 };
 
@@ -166,7 +169,8 @@ const STEP_COUNT = 5;
 export function openBooking(root, unitId, { onClose, onChangeUnit, onBooked }) {
   const unit = UNIT_BY_ID.get(unitId);
   const today = new Date();
-  const remembered = store.lastCustomer() || {};
+  const me = currentUser();
+  const remembered = me ? { name: me.name, email: me.email, phone: me.phone } : (store.lastCustomer() || {});
   const st = {
     step: 0,
     start: isoDate(addDays(today, 1)),
@@ -292,7 +296,8 @@ export function openBooking(root, unitId, { onClose, onChangeUnit, onBooked }) {
           ${field('phone', t('b.phone'), 'tel', 'tel', 'inputmode="tel"')}
           <button type="submit" hidden></button>
         </form>
-        <p class="hint">${t('b.details.hint')}</p>`;
+        <p class="hint">${t('b.details.hint')}</p>
+        ${currentUser() ? `<p class="acct-note">${ICON.user}${t('b.loggedAs', { email: esc(currentUser().email) })}</p>` : `<button type="button" class="btn text acct-link" data-act="login">${ICON.user}${t('b.loginPrompt')}</button>`}`;
       case 3: return `
         <h3 class="m-sub">${t('b.sum.h')}</h3>
         <dl class="review">
@@ -370,6 +375,7 @@ export function openBooking(root, unitId, { onClose, onChangeUnit, onBooked }) {
       ref: generateRef(), unitId: unit.id, size: unit.size, price: unit.price,
       start: st.start, name: st.name.trim(), email: st.email.trim(), phone: st.phone.trim(),
       method: st.method, transactionId: tx.transactionId, accessCode: generateAccessCode(), createdAt: Date.now(), lang: getLang(),
+      owner: currentUser()?.email || null,
     };
     store.addBooking(booking);
     store.rememberCustomer({ name: booking.name, email: booking.email, phone: booking.phone });
@@ -386,6 +392,12 @@ export function openBooking(root, unitId, { onClose, onChangeUnit, onBooked }) {
     const act = tg.dataset.act;
     if (act === 'dismiss') { if (st.paying) return; if (tg.tagName !== 'A') e.preventDefault(); close(); }
     if (act === 'change') { close(); onChangeUnit?.(); }
+    if (act === 'login') {
+      openAuth(document.getElementById('auth-root'), 'login', { onDone: () => {
+        const u = currentUser(); if (!u) return;
+        st.name = u.name; st.email = u.email; st.phone = u.phone || st.phone; st.errors = {}; render();
+      } });
+    }
     if (act === 'back') { st.step--; st.errors = {}; render(); }
     if (act === 'copy') {
       try { await navigator.clipboard.writeText(st.booking.accessCode); st.copied = t('b.code.copied'); }
@@ -409,5 +421,104 @@ export function openBooking(root, unitId, { onClose, onChangeUnit, onBooked }) {
   });
   wrap.addEventListener('submit', (e) => { e.preventDefault(); wrap.querySelector('[data-act=next]')?.click(); });
 
+  render();
+}
+
+/* ---------- Login / register ---------- */
+export function openAuth(root, mode = 'login', { onDone } = {}) {
+  const st = { mode, name: '', email: '', phone: '', password: '', terms: false, show: false, busy: false, errors: {}, formError: '' };
+  const lastFocus = document.activeElement;
+  const wrap = document.createElement('div');
+  wrap.className = 'modal-wrap';
+  root.replaceChildren(wrap);
+  root.hidden = false;
+  document.body.classList.add('no-scroll');
+  const close = (done) => {
+    wrap.classList.add('closing');
+    document.removeEventListener('keydown', onKey);
+    setTimeout(() => {
+      root.hidden = true; root.replaceChildren();
+      if (!document.querySelector('#modal-root:not([hidden])')) document.body.classList.remove('no-scroll');
+      lastFocus?.focus?.();
+      if (done) onDone?.(st.mode);
+    }, 180);
+  };
+  const onKey = (e) => { if (e.key === 'Escape' && !st.busy) close(false); };
+  document.addEventListener('keydown', onKey);
+
+  const err = (k) => st.errors[k] ? `<p class="err" id="aerr-${k}" role="alert">${st.errors[k]}</p>` : '';
+  const field = (k, label, type, auto, extra = '') => `
+    <div class="field ${st.errors[k] ? 'has-err' : ''}">
+      <input id="a-${k}" name="${k}" type="${type}" autocomplete="${auto}" placeholder=" " value="${esc(st[k])}" ${st.errors[k] ? `aria-invalid="true" aria-describedby="aerr-${k}"` : ''} ${extra}>
+      <label for="a-${k}">${label}</label>${err(k)}</div>`;
+
+  function render(focus = true) {
+    const reg = st.mode === 'register';
+    wrap.innerHTML = `<div class="modal-backdrop" data-act="dismiss"></div>
+      <div class="modal auth" role="dialog" aria-modal="true" aria-labelledby="auth-title">
+        <button class="icon-btn auth-close" data-act="dismiss" aria-label="${t('auth.close')}">${ICON.close}</button>
+        <div class="auth-body">
+          <span class="auth-ic">${ICON.user}</span>
+          <h2 id="auth-title">${t(reg ? 'auth.register.title' : 'auth.login.title')}</h2>
+          <p class="auth-sub">${t(reg ? 'auth.register.sub' : 'auth.login.sub')}</p>
+          <div class="seg auth-tabs" role="tablist">
+            <button type="button" role="tab" data-mode="login" aria-selected="${!reg}" aria-pressed="${!reg}">${t('auth.login')}</button>
+            <button type="button" role="tab" data-mode="register" aria-selected="${reg}" aria-pressed="${reg}">${t('auth.register')}</button>
+          </div>
+          <form class="form" novalidate>
+            ${st.formError ? `<p class="form-err" role="alert">${st.formError}</p>` : ''}
+            ${reg ? field('name', t('auth.name'), 'text', 'name') : ''}
+            ${field('email', t('auth.email'), 'email', 'email', 'inputmode="email"')}
+            ${reg ? field('phone', t('auth.phone'), 'tel', 'tel', 'inputmode="tel"') : ''}
+            <div class="pw-wrap">
+              ${field('password', t('auth.password'), st.show ? 'text' : 'password', reg ? 'new-password' : 'current-password')}
+              <button type="button" class="pw-toggle" data-act="show" aria-pressed="${st.show}">${st.show ? t('auth.hide') : t('auth.show')}</button>
+            </div>
+            ${reg ? `${st.errors.password ? '' : `<p class="hint tight">${t('auth.password.hint')}</p>`}
+              <label class="check ${st.errors.terms ? 'has-err' : ''}"><input type="checkbox" id="a-terms" ${st.terms ? 'checked' : ''}><span>${t('auth.terms')}</span></label>${err('terms')}` : ''}
+            <button type="submit" class="btn primary block lg" ${st.busy ? 'disabled' : ''}>${st.busy ? `<span class="spinner"></span>${t('auth.busy')}` : t(reg ? 'auth.submit.register' : 'auth.submit.login')}</button>
+          </form>
+          <p class="auth-switch">${t(reg ? 'auth.toLogin' : 'auth.toRegister')} <button type="button" class="btn text" data-mode="${reg ? 'login' : 'register'}">${t(reg ? 'auth.login' : 'auth.register')}</button></p>
+        </div>
+      </div>`;
+    if (focus) (wrap.querySelector('.has-err input') || wrap.querySelector('.form input'))?.focus({ preventScroll: true });
+  }
+
+  function validate() {
+    const e = {};
+    if (st.mode === 'register' && st.name.trim().split(/\s+/).length < 2) e.name = t('b.err.name');
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(st.email.trim())) e.email = t('b.err.email');
+    if (st.mode === 'register' && st.phone.trim() && st.phone.replace(/\D/g, '').length < 7) e.phone = t('b.err.phone');
+    if (st.password.length < 8) e.password = t('auth.err.pw');
+    if (st.mode === 'register' && !st.terms) e.terms = t('auth.err.terms');
+    st.errors = e;
+    return !Object.keys(e).length;
+  }
+
+  wrap.addEventListener('click', (e) => {
+    const m = e.target.closest('[data-mode]');
+    if (m && !st.busy) { st.mode = m.dataset.mode; st.errors = {}; st.formError = ''; return render(); }
+    const act = e.target.closest('[data-act]')?.dataset.act;
+    if (act === 'dismiss' && !st.busy) close(false);
+    if (act === 'show') { st.show = !st.show; render(false); wrap.querySelector('#a-password')?.focus(); }
+  });
+  wrap.addEventListener('input', (e) => {
+    const tg = e.target;
+    if (tg.id === 'a-terms') st.terms = tg.checked;
+    else if (tg.name in st) st[tg.name] = tg.value;
+  });
+  wrap.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    st.formError = '';
+    if (!validate()) return render();
+    if (!globalThis.crypto?.subtle) { st.formError = t('auth.err.unavailable'); return render(); }
+    st.busy = true; render(false);
+    const res = st.mode === 'register'
+      ? await register({ name: st.name, email: st.email, phone: st.phone, password: st.password })
+      : await login({ email: st.email, password: st.password });
+    st.busy = false;
+    if (res.error) { st.formError = t(res.error); st.password = ''; return render(); }
+    close(true);
+  });
   render();
 }

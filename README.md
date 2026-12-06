@@ -13,6 +13,8 @@ Plain HTML/CSS/ES modules, no build step and no dependencies. Serve the folder w
 | `js/format.js` | ISK, size and date helpers (Icelandic formats done by hand) |
 | `js/i18n.js` | Translation core: `t(key, vars)`, plurals, language persistence (Icelandic default) |
 | `js/locales/is.js`, `js/locales/en.js` | All interface text, including validation messages and the mock email |
+| `js/auth.js` | Register / log in / log out. Accounts are stored in the browser (salted PBKDF2 password hashes, no plain passwords); bookings are linked to the logged-in account |
+| `js/theme.js` | Light / dark mode, remembered per device |
 | `js/visuals.js` | Hero visual. Set `PHOTOS.hero` to a licensed photo path to replace the drawing |
 | `css/styles.css` | All styles (mobile-first breakpoints at 640 / 760 / 900 px) |
 

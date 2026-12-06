@@ -5,9 +5,10 @@ import { store } from './store.js';
 import { money, m2, dims, longDate, esc } from './format.js';
 import { t, getLang, setLang, onLangChange, LANGS } from './i18n.js';
 import { createFloorPlan, renderPreview } from './floorplan.js';
-import { statusLabel, unitLocation, ICON, defaultFilters, activeFilterCount, matchesFilters, renderFilters, detailsMarkup, openBooking } from './components.js';
+import { statusLabel, unitLocation, openAuth, ICON, defaultFilters, activeFilterCount, matchesFilters, renderFilters, detailsMarkup, openBooking } from './components.js';
 import { PHOTOS, facadeScene } from './visuals.js';
 import { getScheme, toggleScheme, onSchemeChange } from './theme.js';
+import { currentUser, logout, onAuthChange } from './auth.js';
 
 const IC = {
   sizes: '<svg viewBox="0 0 24 24" class="ic"><rect x="3" y="3" width="8" height="8" rx="1"/><rect x="13" y="3" width="8" height="8" rx="1"/><rect x="3" y="13" width="18" height="8" rx="1"/></svg>',
@@ -37,7 +38,7 @@ const app = document.getElementById('app');
 const head = document.getElementById('site-head');
 const foot = document.getElementById('site-foot');
 const modalRoot = document.getElementById('modal-root');
-const state = { filters: defaultFilters(), selectedId: null, openSize: null, filtersOpen: true, cameras: {}, plan: 's1', menuOpen: false };
+const state = { acctOpen: false, filters: defaultFilters(), selectedId: null, openSize: null, filtersOpen: true, cameras: {}, plan: 's1', menuOpen: false };
 let plan = null;
 const isTouch = matchMedia('(hover: none)').matches;
 const isMobile = () => matchMedia('(max-width: 900px)').matches;
@@ -67,6 +68,7 @@ function renderShell() {
           ${LANGS.map((l) => `<button type="button" data-lang="${l.id}" aria-pressed="${l.id === getLang()}" title="${l.name}" lang="${l.id}">${l.label}</button>`).join('')}
         </div>
         <button type="button" class="icon-btn theme-btn" aria-label="${getScheme() === 'dark' ? t('nav.theme.light') : t('nav.theme.dark')}" title="${getScheme() === 'dark' ? t('nav.theme.light') : t('nav.theme.dark')}">${getScheme() === 'dark' ? IC.sun : IC.moon}</button>
+        ${account()}
         <a class="btn primary sm head-cta" href="#map">${t('nav.cta')}</a>
         <button class="icon-btn menu-btn" aria-expanded="${state.menuOpen}" aria-controls="mnav" aria-label="${state.menuOpen ? t('nav.close') : t('nav.menu')}">${state.menuOpen ? ICON.close : IC.menu}</button>
       </div>
@@ -75,6 +77,9 @@ function renderShell() {
       <a href="#locations">${t('nav.locations')}</a>
       <a href="#how">${t('nav.how')}</a>
       <a href="#bookings">${t('nav.bookings')}${n ? `<span class="count">${n}</span>` : ''}</a>
+      ${currentUser()
+        ? `<button type="button" class="mnav-btn" data-auth="logout">${ICON.user}${esc(currentUser().name)} · ${t('auth.logout')}</button>`
+        : `<button type="button" class="mnav-btn" data-auth="login">${ICON.user}${t('auth.login')} / ${t('auth.register')}</button>`}
       <a class="btn primary block lg" href="#map">${t('nav.cta')}</a>
     </div>`;
   const logo = '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2.5" y="2.5" width="19" height="19" rx="4.5"/><path d="M7 9.5h10M7 13h10M7 16.5h10"/></svg>';
@@ -113,6 +118,21 @@ function renderShell() {
     </div>`;
   markNav();
 }
+// Header account control: a "Log in" button, or the user's initials with a small menu.
+function account() {
+  const u = currentUser();
+  if (!u) return `<button type="button" class="btn secondary sm login-btn" data-auth="login">${ICON.user}<span>${t('auth.login')}</span></button>`;
+  const initials = u.name.split(/\s+/).map((p) => p[0]).slice(0, 2).join('').toUpperCase();
+  return `<div class="acct">
+    <button type="button" class="avatar" aria-haspopup="menu" aria-expanded="${state.acctOpen}" aria-label="${t('auth.menu')}" data-acct-toggle>${esc(initials)}</button>
+    <div class="acct-menu" role="menu" ${state.acctOpen ? '' : 'hidden'}>
+      <div class="acct-id"><strong>${esc(u.name)}</strong><span>${esc(u.email)}</span></div>
+      <a role="menuitem" href="#bookings">${t('nav.bookings')}</a>
+      <button type="button" role="menuitem" data-auth="logout">${t('auth.logout')}</button>
+    </div>
+  </div>`;
+}
+
 function markNav() {
   const r = currentRoute();
   head.querySelectorAll('.nav a').forEach((a) => a.classList.toggle('active', a.dataset.route === r));
@@ -126,6 +146,11 @@ foot.addEventListener('click', (e) => {
 
 head.addEventListener('click', (e) => {
   if (e.target.closest('.theme-btn')) { toggleScheme(); return; }
+  const a = e.target.closest('[data-auth]')?.dataset.auth;
+  if (a === 'login') { state.menuOpen = false; renderShell(); openAuth(document.getElementById('auth-root'), 'login', { onDone: (m) => toast(t(m === 'register' ? 'toast.register' : 'toast.login')) }); return; }
+  if (a === 'logout') { state.acctOpen = false; state.menuOpen = false; logout(); toast(t('toast.logout')); return; }
+  if (e.target.closest('[data-acct-toggle]')) { state.acctOpen = !state.acctOpen; renderShell(); return; }
+  if (e.target.closest('.acct-menu a')) { state.acctOpen = false; }
   const l = e.target.closest('[data-lang]');
   if (l) { setLang(l.dataset.lang); return; }
   if (e.target.closest('.menu-btn')) { state.menuOpen = !state.menuOpen; renderShell(); return; }
@@ -552,7 +577,7 @@ function renderBookings() {
   app.innerHTML = `
   <section class="page wrap bookings">
     <div class="bk-head">
-      <div><h1>${t('bk.title')}</h1><p class="sub">${t('bk.sub')}</p></div>
+      <div><h1>${t('bk.title')}</h1><p class="sub">${currentUser() ? t('bk.hello', { name: esc(currentUser().name) }) : t('bk.sub')}</p></div>
       ${list.length ? `<button class="btn text sm" id="reset">${t('bk.reset')}</button>` : ''}
     </div>
     ${list.length ? `<div class="bk-list">${list.map((b) => `
@@ -570,7 +595,10 @@ function renderBookings() {
         </div>
       </article>`).join('')}</div>`
     : `<div class="empty big"><p>${t('bk.empty')}</p><a class="btn primary" href="#map">${t('home.cta')}${ICON.arrow}</a></div>`}
+    ${currentUser() ? '' : `<div class="guest-note">${ICON.user}<p>${t('bk.guest')}</p><button type="button" class="btn secondary sm" data-login>${t('auth.login')}</button><button type="button" class="btn text sm" data-signup>${t('auth.register')}</button></div>`}
   </section>`;
+  app.querySelector('[data-login]')?.addEventListener('click', () => openAuth(document.getElementById('auth-root'), 'login', { onDone: (m) => toast(t(m === 'register' ? 'toast.register' : 'toast.login')) }));
+  app.querySelector('[data-signup]')?.addEventListener('click', () => openAuth(document.getElementById('auth-root'), 'register', { onDone: (m) => toast(t(m === 'register' ? 'toast.register' : 'toast.login')) }));
   app.querySelector('#reset')?.addEventListener('click', (e) => {
     if (e.currentTarget.dataset.confirm) { store.reset(); renderBookings(); return; }
     e.currentTarget.dataset.confirm = '1'; e.currentTarget.textContent = t('bk.reset.confirm');
@@ -603,6 +631,8 @@ function route({ keepScroll = false } = {}) {
 window.addEventListener('hashchange', () => { state.menuOpen = false; renderShell(); route(); });
 window.addEventListener('resize', () => paintToggle());
 onSchemeChange(() => renderShell());
+onAuthChange(() => { renderShell(); if (!document.querySelector('#modal-root:not([hidden])')) route({ keepScroll: true }); });
+document.addEventListener('click', (e) => { if (state.acctOpen && e.target.isConnected && !e.target.closest('.acct')) { state.acctOpen = false; renderShell(); } });
 onLangChange(() => { renderShell(); route({ keepScroll: true }); toast(t('toast.lang')); });
 store.subscribe(() => renderShell());
 renderShell();
